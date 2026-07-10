@@ -1,0 +1,581 @@
+{
+  "openapi": "3.0.1",
+  "info": {
+    "title": "Mention Monitor",
+    "description": "Agent-orchestrated media monitoring tools. The agent plans queries from a target profile, calls search_mentions, verifies results, then commits verified mentions via commit_mentions. Intended agent loop: search → filter_new → verify (agent) → commit → list.",
+    "version": "2.0.0"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "Health check",
+        "operationId": "health_check",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/search": {
+      "post": {
+        "tags": [
+          "Agent Tools"
+        ],
+        "summary": "Search the web/news for mentions matching one or more queries. Returns raw results — the agent must verify which results truly belong to the target before committing.",
+        "operationId": "search_mentions",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ]
+      }
+    },
+    "/mentions/filter-new": {
+      "post": {
+        "tags": [
+          "Agent Tools"
+        ],
+        "summary": "Return only URLs not yet stored for the given target. Use this before committing to know which results are actually new.",
+        "operationId": "filter_new_mentions",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FilterNewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilterNewResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ]
+      }
+    },
+    "/mentions/commit": {
+      "post": {
+        "tags": [
+          "Agent Tools"
+        ],
+        "summary": "Persist verified mentions for a target. Call ONLY with mentions you have already verified belong to the target. Items missing url, title, or confidence are rejected and counted as invalid. Duplicate URLs are skipped (idempotent). Server always sets found_at and expires_at — any client-supplied values are ignored.",
+        "operationId": "commit_mentions",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommitReportOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ]
+      }
+    },
+    "/mentions": {
+      "get": {
+        "tags": [
+          "Agent Tools"
+        ],
+        "summary": "List stored (non-expired) mentions for a target, newest first.",
+        "operationId": "list_mentions",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "target",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Target"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "nullable": true,
+              "title": "Since"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MentionOut"
+                  },
+                  "title": "Response List Mentions"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CommitReportOut": {
+        "properties": {
+          "committed": {
+            "type": "integer",
+            "title": "Committed"
+          },
+          "skipped_duplicates": {
+            "type": "integer",
+            "title": "Skipped Duplicates"
+          },
+          "invalid": {
+            "type": "integer",
+            "title": "Invalid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "committed",
+          "skipped_duplicates",
+          "invalid"
+        ],
+        "title": "CommitReportOut"
+      },
+      "CommitRequest": {
+        "properties": {
+          "target": {
+            "type": "string",
+            "title": "Target"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/VerifiedMentionIn"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "target",
+          "items"
+        ],
+        "title": "CommitRequest"
+      },
+      "FilterNewRequest": {
+        "properties": {
+          "target": {
+            "type": "string",
+            "title": "Target"
+          },
+          "urls": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Urls"
+          }
+        },
+        "type": "object",
+        "required": [
+          "target",
+          "urls"
+        ],
+        "title": "FilterNewRequest"
+      },
+      "FilterNewResponse": {
+        "properties": {
+          "new_urls": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "New Urls"
+          }
+        },
+        "type": "object",
+        "required": [
+          "new_urls"
+        ],
+        "title": "FilterNewResponse"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "MentionOut": {
+        "properties": {
+          "target": {
+            "type": "string",
+            "title": "Target"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "source": {
+            "type": "string",
+            "nullable": true,
+            "title": "Source"
+          },
+          "channel": {
+            "type": "string",
+            "title": "Channel"
+          },
+          "published": {
+            "type": "string",
+            "nullable": true,
+            "title": "Published"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "confidence": {
+            "type": "number",
+            "title": "Confidence"
+          },
+          "matched_on": {
+            "type": "string",
+            "title": "Matched On"
+          },
+          "found_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Found At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "target",
+          "url",
+          "title",
+          "channel",
+          "type",
+          "confidence",
+          "matched_on",
+          "found_at"
+        ],
+        "title": "MentionOut"
+      },
+      "SearchRequest": {
+        "properties": {
+          "queries": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Queries"
+          },
+          "country": {
+            "type": "string",
+            "nullable": true,
+            "title": "Country"
+          },
+          "language": {
+            "type": "string",
+            "nullable": true,
+            "title": "Language"
+          },
+          "include_news": {
+            "type": "boolean",
+            "title": "Include News",
+            "default": true
+          },
+          "include_images": {
+            "type": "boolean",
+            "title": "Include Images",
+            "default": true
+          },
+          "pages": {
+            "type": "integer",
+            "nullable": true,
+            "title": "Pages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "queries"
+        ],
+        "title": "SearchRequest"
+      },
+      "SearchResponse": {
+        "properties": {
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/SearchResultOut"
+            },
+            "type": "array",
+            "title": "Results"
+          }
+        },
+        "type": "object",
+        "required": [
+          "results"
+        ],
+        "title": "SearchResponse"
+      },
+      "SearchResultOut": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "snippet": {
+            "type": "string",
+            "nullable": true,
+            "title": "Snippet"
+          },
+          "source": {
+            "type": "string",
+            "nullable": true,
+            "title": "Source"
+          },
+          "channel": {
+            "type": "string",
+            "title": "Channel"
+          },
+          "published": {
+            "type": "string",
+            "nullable": true,
+            "title": "Published"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url",
+          "title",
+          "channel"
+        ],
+        "title": "SearchResultOut"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "VerifiedMentionIn": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "nullable": true,
+            "title": "Url"
+          },
+          "title": {
+            "type": "string",
+            "nullable": true,
+            "title": "Title"
+          },
+          "source": {
+            "type": "string",
+            "nullable": true,
+            "title": "Source"
+          },
+          "channel": {
+            "type": "string",
+            "title": "Channel",
+            "default": "search"
+          },
+          "published": {
+            "type": "string",
+            "nullable": true,
+            "title": "Published"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type",
+            "default": "unknown"
+          },
+          "confidence": {
+            "type": "number",
+            "nullable": true,
+            "title": "Confidence"
+          },
+          "matched_on": {
+            "type": "string",
+            "title": "Matched On",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "VerifiedMentionIn"
+      }
+    },
+    "securitySchemes": {
+      "APIKeyHeader": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-API-Key"
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "https://debating-fantastic-motivate.ngrok-free.dev",
+      "description": "Public tunnel"
+    }
+  ]
+}

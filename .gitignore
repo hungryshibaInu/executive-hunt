@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+.env
+*.json.bak
+mention_monitor.db
+
+# Firebase service account keys — never commit
+*firebase-adminsdk*.json
+*service-account*.json
