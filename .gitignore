@@ -9,3 +9,4 @@ mention_monitor.db
 # Firebase service account keys — never commit
 *firebase-adminsdk*.json
 *service-account*.json
+settings.json
